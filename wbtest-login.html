@@ -9,13 +9,12 @@ let tries=0;
 function go(){
   const w=f.contentWindow;
   try{
-    if(w && w.appState && typeof w.appState.login==='function'){
-      w.appState.login(id,pw);
-      if(w.appState.currentUser){ document.title='OK '+id; return; }
-    }
+    w.eval(`appState.login(${JSON.stringify(id)},${JSON.stringify(pw)})`);
+    const ok=w.eval('!!(appState && appState.currentUser)');
+    if(ok){ document.title='OK '+id; return; }
   }catch(e){ document.title='ERR '+e.message; }
   if(++tries<60) setTimeout(go,500);
 }
-f.onload=()=>setTimeout(go,1200);
+f.onload=()=>setTimeout(go,1500);
 f.src='/';
 </script></body></html>
