@@ -10,7 +10,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png">
     <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
     <link rel="preload" href="./assets/fonts/heebo-hebrew-f1f7cfaef594.woff2" as="font" type="font/woff2" crossorigin>
-    <link href="./assets/tailwind-e1e0bdb07c54.min.css" rel="stylesheet">
+    <link href="./assets/tailwind-c9ce0d2b0f5a.min.css" rel="stylesheet">
     <link href="./assets/icons-52930673420b.min.css" rel="stylesheet">
     <script src="./assets/purify-3.0.6.min.js"></script>
     <style>
@@ -1273,6 +1273,10 @@
                         requestAnimationFrame(() => window.scrollTo(0, scrollY));
                     }
                     this._viewSignature = this.viewDataSignature();
+                    if (this.currentView === 'student') {
+                        clearTimeout(this._wbPrefetchTimer);
+                        this._wbPrefetchTimer = setTimeout(() => { try { this.wbPrefetch(); } catch (e) {} }, 1200);
+                    }
                 }
             },
 
@@ -2113,6 +2117,11 @@
                             <div class="bg-indigo-700 p-4 text-white flex justify-between items-center shrink-0 gap-3">
                                 <h3 class="font-black text-lg flex items-center gap-2 truncate"><i class="fas fa-book-open"></i> ${title}</h3>
                                 <div class="flex items-center gap-2 shrink-0">
+                                    ${(isTeacher && targetName) ? `<div class="flex items-center gap-1 bg-white/15 border border-white/30 rounded-lg px-2 py-1">
+                                        <span class="text-xs font-bold">ציון</span>
+                                        <input id="wb-grade-input" type="number" min="0" max="100" value="${esc(this.wbGradeOf(bookId, sid))}" class="w-16 rounded px-1 py-1 text-slate-900 text-sm font-black text-center" />
+                                        <button onclick="appState.wbSaveGrade()" class="bg-white text-indigo-700 px-2 py-1 rounded text-xs font-black">שמור</button>
+                                    </div>` : ''}
                                     ${isTeacher ? `<button id="wb-edit-btn" onclick="appState.wbToggleEdit()" class="bg-white/15 hover:bg-white/25 border border-white/30 px-3 py-2 rounded-lg text-sm font-bold flex items-center gap-2"><i class="fas fa-pen"></i> עריכת שדות</button>` : ''}
                                     <button onclick="appState.closeWorkbook()" class="hover:bg-white/20 w-9 h-9 rounded-lg flex items-center justify-center transition"><i class="fas fa-times"></i></button>
                                 </div>
@@ -2155,10 +2164,13 @@
                 const scroll = document.getElementById('wb-scroll');
                 if (!cur || !wb || !scroll) return;
                 const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                if (!cur.answers) cur.answers = {};
+                scroll.innerHTML = '<div class="flex items-center justify-center gap-2 py-24 text-slate-500 font-bold"><i class="fas fa-spinner fa-spin text-2xl"></i> טוען את עמודי החוברת...</div>';
+                const srcs = await Promise.all((wb.pages || []).map(pp => this.wbFetchPage(pp.pid)));
                 const parts = [];
                 for (let i = 0; i < wb.pages.length; i++) {
                     const p = wb.pages[i];
-                    const src = await this.wbFetchPage(p.pid);
+                    const src = srcs[i];
                     if (!src) continue;
                     const c0 = p.col ? p.col[0] : 0.07;
                     const c1 = p.col ? p.col[1] : 0.28;
@@ -2183,7 +2195,51 @@
                             </div>
                         </div>`);
                 }
-                scroll.innerHTML = parts.join('');
+                scroll.innerHTML = parts.join('') || '<div class="text-center py-20 text-slate-500 font-bold"><i class="fas fa-triangle-exclamation text-3xl block mb-3 text-amber-500"></i>לא הצלחנו לטעון את עמודי החוברת. בדקו את החיבור ונסו שוב.</div>';
+            },
+
+            wbPrefetch() {
+                const books = this.getClassWorkbooks(this.currentUser?.className) || [];
+                books.forEach(b => (b.pages || []).forEach(p => { this.wbFetchPage(p.pid); }));
+            },
+
+            wbGradeOf(wbId, studentId) {
+                const all = mockDataStore.workbookGrades || {};
+                const row = all[wbId] || {};
+                const v = row[studentId];
+                return v && v.grade ? String(v.grade) : '';
+            },
+
+            wbSaveGrade() {
+                const cur = this._wbCurrent;
+                if (!cur || this.currentUser?.role !== 'teacher' || !cur.studentId) return;
+                const el = document.getElementById('wb-grade-input');
+                if (!el) return;
+                const v = String(el.value || '').trim();
+                if (!mockDataStore.workbookGrades) mockDataStore.workbookGrades = {};
+                const all = mockDataStore.workbookGrades;
+                all[cur.bookId] = all[cur.bookId] || {};
+                if (!v) delete all[cur.bookId][cur.studentId];
+                else all[cur.bookId][cur.studentId] = { grade: v, at: new Date().toLocaleDateString('he-IL') };
+                this.syncToCloud();
+                this.showToast(v ? 'הציון נשמר' : 'הציון נמחק', 'success');
+                this.render();
+            },
+
+            wbRename(bookId) {
+                const wb = (mockDataStore.workbooks || []).find(w => w.id === bookId);
+                if (!wb || this.currentUser?.role !== 'teacher') return;
+                this.showPrompt('שם החוברת (יופיע לכל תלמידי הכיתה):', wb.title, (name) => {
+                    if (!name || !name.trim()) return;
+                    wb.title = name.trim();
+                    this.syncToCloud();
+                    const h = document.querySelector('#wb-viewer h3');
+                    if (h && this._wbCurrent && this._wbCurrent.bookId === bookId) {
+                        h.innerHTML = '<i class="fas fa-book-open"></i> ' + String(wb.title).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    }
+                    this.showToast('שם החוברת עודכן', 'success');
+                    this.render();
+                });
             },
 
             wbToggleEdit() {
@@ -2311,15 +2367,20 @@
                                                 <div class="text-xs text-slate-500 mt-1">${(wb.pages || []).length} עמודים · ${this.wbTotalCells(wb)} תאים למילוי</div>
                                             </div>
                                             <div class="flex gap-2">
+                                                <button onclick="appState.wbRename('${escJs(wb.id)}')" class="text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1"><i class="fas fa-i-cursor"></i> שנה שם</button>
                                                 <button onclick="appState.openWorkbook('${escJs(wb.id)}')" class="text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-3 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1"><i class="fas fa-pen"></i> עריכה</button>
                                                 <button onclick="appState.wbDelete('${escJs(wb.id)}')" class="text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1"><i class="fas fa-trash"></i> מחיקה</button>
                                             </div>
                                         </div>
                                         <div class="mt-3 flex flex-wrap gap-2">
-                                            ${students.map(st => `
+                                            ${students.map(st => {
+                                                const g = this.wbGradeOf(wb.id, st.id);
+                                                return `
                                                 <button onclick="appState.openWorkbook('${escJs(wb.id)}','${escJs(st.id)}')" class="text-xs bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg px-3 py-1.5 font-bold text-slate-700 flex items-center gap-1">
                                                     <i class="fas fa-user"></i> ${sanitizeInput(String(st.name || ''))}
-                                                </button>`).join('')}
+                                                    ${g ? `<span class="bg-emerald-100 text-emerald-800 rounded px-1.5 py-0.5 text-[11px] font-black">${sanitizeInput(g)}</span>` : ''}
+                                                </button>`;
+                                            }).join('')}
                                         </div>
                                     </div>`).join('') : `
                                     <div class="text-center text-slate-500 font-medium py-8">
@@ -3048,7 +3109,10 @@
                             ${this.getClassWorkbooks(cls).length ? `<div class="bg-white p-4 rounded-2xl shadow-sm border border-amber-200 shrink-0">
                                 <h3 class="font-black text-slate-800 text-lg mb-2 flex items-center gap-2"><i class="fas fa-book-open text-amber-600"></i> חוברות עבודה</h3>
                                 <div class="flex flex-wrap gap-2">
-                                    ${this.getClassWorkbooks(cls).map(wb => `<button onclick="appState.openWorkbook('${escJs(wb.id)}')" class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-4 py-2 rounded-xl flex items-center gap-2 transition font-bold text-sm"><i class="fas fa-pen-fancy"></i> ${sanitizeInput(wb.title)}</button>`).join('')}
+                                    ${this.getClassWorkbooks(cls).map(wb => {
+                                        const g = this.wbGradeOf(wb.id, this.currentUser.id);
+                                        return `<button onclick="appState.openWorkbook('${escJs(wb.id)}')" class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-4 py-2 rounded-xl flex items-center gap-2 transition font-bold text-sm"><i class="fas fa-pen-fancy"></i> ${sanitizeInput(wb.title)}${g ? `<span class="bg-emerald-100 text-emerald-800 rounded px-2 py-0.5 text-[11px] font-black">ציון ${sanitizeInput(g)}</span>` : ''}</button>`;
+                                    }).join('')}
                                 </div>
                             </div>` : ''}
 
