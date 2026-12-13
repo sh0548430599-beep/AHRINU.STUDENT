@@ -2218,11 +2218,16 @@
                 }
             },
 
+            wbNormalizeRows(p) {
+                (p.rows || []).forEach((r, i) => { if (!r.id) r.id = String(i); });
+            },
+
             wbAddRow(pi, y) {
                 const wb = this.wbGetBook();
                 if (!wb || !wb.pages[pi]) return;
                 const p = wb.pages[pi];
                 p.rows = p.rows || [];
+                this.wbNormalizeRows(p);
                 const h = 0.055;
                 const y0 = Math.max(0.005, Math.min(0.99 - h, (y || 0.5) - h / 2));
                 p.rows.push({ id: 'n' + Date.now().toString(36) + Math.floor(Math.random() * 100), y0: Number(y0.toFixed(4)), y1: Number((y0 + h).toFixed(4)) });
@@ -2236,7 +2241,8 @@
                 const wb = this.wbGetBook();
                 if (!wb || !wb.pages[pi]) return;
                 const p = wb.pages[pi];
-                p.rows = (p.rows || []).filter((r, ri) => this.wbRowId(r, ri) !== String(rid));
+                this.wbNormalizeRows(p);
+                p.rows = (p.rows || []).filter((r) => String(r.id) !== String(rid));
                 this.syncToCloud();
                 this.showToast('השדה נמחק', 'success');
                 this.wbPaint();
