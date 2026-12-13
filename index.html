@@ -1753,10 +1753,11 @@
                         <div class="flex border-b border-slate-200 bg-white px-6 pt-3 gap-4 shrink-0 shadow-sm z-10 overflow-x-auto">
                             <button onclick="appState.setTeacherTab('live')" class="${this.teacherTab === 'live' ? 'border-b-2 border-indigo-600 text-indigo-700 font-black' : 'text-slate-500 hover:text-slate-700 font-bold'} px-4 py-2 transition flex items-center gap-2 shrink-0"><i class="fas fa-broadcast-tower"></i> שידור חי ו-AI</button>
                             <button onclick="appState.setTeacherTab('grades')" class="${this.teacherTab === 'grades' ? 'border-b-2 border-emerald-600 text-emerald-700 font-black' : 'text-slate-500 hover:text-slate-700 font-bold'} px-4 py-2 transition flex items-center gap-2 shrink-0"><i class="fas fa-table"></i> ציונים ומעקב</button>
+                            <button onclick="appState.setTeacherTab('students')" class="${this.teacherTab === 'students' ? 'border-b-2 border-indigo-600 text-indigo-700 font-black' : 'text-slate-500 hover:text-slate-700 font-bold'} px-4 py-2 transition flex items-center gap-2 shrink-0"><i class="fas fa-user-graduate"></i> תלמידי הכיתה</button>
                             <button onclick="appState.setTeacherTab('chat')" class="${this.teacherTab === 'chat' ? 'border-b-2 border-blue-600 text-blue-700 font-black' : 'text-slate-500 hover:text-slate-700 font-bold'} px-4 py-2 transition flex items-center gap-2 shrink-0"><i class="fas fa-comments"></i> תקשורת כיתתית<span id="teacher-chat-badge" style="${this.getUnreadCount() ? '' : 'display:none'}" class="bg-rose-500 text-white text-[11px] font-black rounded-full min-w-[20px] h-5 px-1.5 inline-flex items-center justify-center">${this.getUnreadCount() || ''}</span></button>
                         </div>
                         <div class="flex-1 p-4 relative">
-                            ${this.teacherTab === 'live' ? this.renderTeacherLiveTab(cls) : this.teacherTab === 'grades' ? this.renderTeacherGradesTab(cls) : this.renderTeacherChatTab(cls)}
+                            ${this.teacherTab === 'live' ? this.renderTeacherLiveTab(cls) : this.teacherTab === 'grades' ? this.renderTeacherGradesTab(cls) : this.teacherTab === 'students' ? this.renderTeacherStudentsTab(cls) : this.renderTeacherChatTab(cls)}
                         </div>
                     </div>
                 `;
@@ -1767,6 +1768,171 @@
                 if (tab === 'chat') this.markThreadRead(this.chatSelectedUser);
                 this.render();
             },
+
+            // ===== ניהול תלמידים על ידי המורה (מוגבל לכיתה של המורה בלבד) =====
+            getTeacherClassStudents() {
+                if (this.currentUser?.role !== 'teacher') return [];
+                const cls = this.currentUser.className;
+                if (!cls) return [];
+                return (mockDataStore.users || []).filter(u => u.role === 'student' && u.className === cls);
+            },
+
+            renderTeacherStudentsTab(cls) {
+                const myStudents = this.getTeacherClassStudents();
+                return `
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col overflow-hidden">
+                        <div class="bg-indigo-600 p-4 border-b flex flex-wrap justify-between items-center gap-3 shrink-0">
+                            <div>
+                                <h3 class="font-black text-white flex items-center gap-2 text-lg"><i class="fas fa-user-graduate"></i> תלמידי כיתה ${cls}</h3>
+                                <p class="text-indigo-100 text-xs mt-1">${myStudents.length} תלמידים משויכים לכיתה שלך</p>
+                            </div>
+                            <button onclick="appState.teacherStudentModal()" class="bg-white text-indigo-700 hover:bg-indigo-50 px-4 py-2 rounded-xl text-sm font-bold shadow-sm transition flex items-center gap-2">
+                                <i class="fas fa-plus"></i> הוסף תלמיד לכיתה
+                            </button>
+                        </div>
+                        <div class="flex-1 overflow-auto p-0 relative">
+                            ${myStudents.length ? `
+                            <table class="w-full text-right text-sm">
+                                <thead class="bg-slate-50 text-slate-600 border-b">
+                                    <tr>
+                                        <th class="p-3 font-bold">שם התלמיד</th>
+                                        <th class="p-3 font-bold">ת"ז / מספר משתמש</th>
+                                        <th class="p-3 font-bold">כניסה אחרונה</th>
+                                        <th class="p-3 font-bold">פעולות</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${myStudents.map(st => `
+                                        <tr class="border-b border-slate-100 hover:bg-slate-50 transition">
+                                            <td class="p-3 font-bold text-slate-800">${sanitizeInput(String(st.name || ''))}</td>
+                                            <td class="p-3 font-mono text-slate-600" dir="ltr">${sanitizeInput(String(st.id || ''))}</td>
+                                            <td class="p-3 text-slate-500">${st.lastLogin ? sanitizeInput(String(st.lastLogin)) : '—'}</td>
+                                            <td class="p-3">
+                                                <div class="flex gap-2">
+                                                    <button onclick="appState.teacherStudentModal('${escJs(st.id)}')" class="text-blue-600 hover:bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1"><i class="fas fa-edit"></i> עריכה</button>
+                                                    <button onclick="appState.teacherConfirmDeleteStudent('${escJs(st.id)}', '${escJs(st.name || '')}')" class="text-rose-600 hover:bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1"><i class="fas fa-trash"></i> מחיקה</button>
+                                                </div>
+                                            </td>
+                                        </tr>`).join('')}
+                                </tbody>
+                            </table>` : `
+                            <div class="p-10 text-center text-slate-500 font-medium">
+                                <i class="fas fa-user-graduate text-4xl text-slate-300 mb-3 block"></i>
+                                עדיין לא נוספו תלמידים לכיתה ${cls}. לחצו על "הוסף תלמיד לכיתה" כדי להתחיל.
+                            </div>`}
+                        </div>
+                    </div>`;
+            },
+
+            teacherStudentModal(userId = null) {
+                if (this.currentUser?.role !== 'teacher') return;
+                const cls = this.currentUser.className || '';
+                if (!cls) return this.showToast('אינך משויך לכיתה', 'error');
+
+                let student = { id: '', name: '', password: '' };
+                if (userId) {
+                    const found = (mockDataStore.users || []).find(u => u.id === userId);
+                    if (!found || found.role !== 'student' || found.className !== cls) {
+                        return this.showToast('התלמיד אינו משויך לכיתה שלך', 'error');
+                    }
+                    student = found;
+                }
+
+                const modalId = 'teacher-student-modal';
+                const html = `
+                    <div id="${modalId}" class="fixed inset-0 bg-slate-900/60 z-[9999] flex items-center justify-center backdrop-blur-sm p-4" dir="rtl">
+                        <div class="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-2xl flex flex-col">
+                            <div class="bg-indigo-600 p-4 text-white flex justify-between items-center shrink-0">
+                                <h3 class="font-bold text-lg">${userId ? 'עריכת תלמיד' : 'הוספת תלמיד חדש'}</h3>
+                                <button onclick="document.getElementById('${modalId}').remove()" class="hover:bg-white/20 w-8 h-8 rounded-lg flex items-center justify-center transition"><i class="fas fa-times"></i></button>
+                            </div>
+                            <div class="p-5 flex flex-col gap-4 bg-slate-50">
+                                <div class="bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2 text-sm text-indigo-800 font-bold flex items-center gap-2">
+                                    <i class="fas fa-chalkboard-teacher"></i> התלמיד ישויך לכיתה ${cls}
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-bold text-slate-700 mb-1">שם מלא</label>
+                                    <input type="text" id="t-student-name" value="${escJs(student.name || '')}" class="w-full py-2 px-3 border border-slate-300 rounded-lg outline-none focus:border-indigo-500 font-medium">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-bold text-slate-700 mb-1">תעודת זהות / מספר משתמש</label>
+                                    <input type="text" id="t-student-id" value="${escJs(student.id || '')}" class="w-full py-2 px-3 border border-slate-300 rounded-lg outline-none focus:border-indigo-500 font-mono text-left" dir="ltr" placeholder="למשל: 123456789">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-bold text-slate-700 mb-1">${userId ? 'סיסמה חדשה (לא חובה)' : 'סיסמה ראשונית'}</label>
+                                    <input type="text" id="t-student-pass" value="" class="w-full py-2 px-3 border border-slate-300 rounded-lg outline-none focus:border-indigo-500 font-mono" dir="ltr" placeholder="${userId ? 'השאירו ריק כדי לשמור את הסיסמה הקיימת' : 'סיסמה לכניסה'}">
+                                </div>
+                                <div class="flex justify-end gap-2 mt-4 pt-2 border-t border-slate-200">
+                                    <button onclick="document.getElementById('${modalId}').remove()" class="px-5 py-2.5 text-slate-600 hover:bg-slate-200 rounded-xl font-bold transition">ביטול</button>
+                                    <button onclick="appState.teacherSaveStudent('${escJs(userId || '')}')" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold transition">שמור תלמיד</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>`;
+                document.getElementById('dynamic-modals').insertAdjacentHTML('beforeend', html);
+            },
+
+            teacherSaveStudent(originalId) {
+                if (this.currentUser?.role !== 'teacher') return;
+                const cls = this.currentUser.className || '';
+                if (!cls) return this.showToast('אינך משויך לכיתה', 'error');
+
+                const name = document.getElementById('t-student-name').value.trim();
+                const newId = document.getElementById('t-student-id').value.trim();
+                const password = document.getElementById('t-student-pass').value.trim();
+
+                if (!name || !newId) return this.showToast('יש למלא שם ותעודת זהות', 'error');
+                if (!originalId && !password) return this.showToast('יש למלא סיסמה ראשונית', 'error');
+
+                if (originalId) {
+                    const u = (mockDataStore.users || []).find(x => x.id === originalId);
+                    if (!u || u.role !== 'student' || u.className !== cls) {
+                        return this.showToast('התלמיד אינו משויך לכיתה שלך', 'error');
+                    }
+                    if (newId !== originalId && mockDataStore.users.some(x => x.id === newId)) {
+                        return this.showToast('תעודת זהות זו כבר קיימת במערכת', 'error');
+                    }
+                    u.name = name;
+                    if (newId !== originalId) {
+                        u.id = newId;
+                        (mockDataStore.grades || []).forEach(g => { if (g.studentId === originalId) g.studentId = newId; });
+                        (mockDataStore.chat || []).forEach(c => {
+                            if (c.from === originalId) c.from = newId;
+                            if (c.to === originalId) c.to = newId;
+                        });
+                    }
+                    if (password) u.password = password;
+                } else {
+                    if ((mockDataStore.users || []).some(x => x.id === newId)) {
+                        return this.showToast('תעודת זהות זו כבר קיימת במערכת', 'error');
+                    }
+                    mockDataStore.users.push({ id: newId, name: name, password: password, role: 'student', className: cls, lastLogin: '', notebooks: [] });
+                }
+
+                const modal = document.getElementById('teacher-student-modal');
+                if (modal) modal.remove();
+                this.syncToCloud();
+                this.showToast(originalId ? 'פרטי התלמיד עודכנו' : ('התלמיד נוסף לכיתה ' + cls), 'success');
+                this.render();
+            },
+
+            teacherConfirmDeleteStudent(userId, userName) {
+                if (this.currentUser?.role !== 'teacher') return;
+                const cls = this.currentUser.className || '';
+                const u = (mockDataStore.users || []).find(x => x.id === userId);
+                if (!u || u.role !== 'student' || u.className !== cls) {
+                    return this.showToast('התלמיד אינו משויך לכיתה שלך', 'error');
+                }
+                this.showConfirm(`למחוק את התלמיד ${userName}? הפעולה תמחק גם את הציונים וההודעות שלו.`, () => {
+                    mockDataStore.users = mockDataStore.users.filter(x => x.id !== userId);
+                    mockDataStore.grades = (mockDataStore.grades || []).filter(g => g.studentId !== userId);
+                    mockDataStore.chat = (mockDataStore.chat || []).filter(c => c.from !== userId && c.to !== userId);
+                    this.syncToCloud();
+                    this.showToast('התלמיד נמחק', 'success');
+                    this.render();
+                });
+            },
+
 
             isAiEnabledForStudents(className = this.currentUser?.className) {
                 return !className || mockDataStore.aiEnabledForStudents?.[className] !== false;
