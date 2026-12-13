@@ -1,7 +1,21 @@
 <!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%}</style></head>
-<body><iframe id="f" src="/"></iframe>
+<body><iframe id="f"></iframe>
 <script>
 const p=new URLSearchParams(location.search);
+const id=p.get('id')||'TESTST', pw=p.get('pw')||'1234';
+try{ sessionStorage.clear(); }catch(e){}
 const f=document.getElementById('f');
-f.addEventListener('load',()=>{ try{ f.contentWindow.appState.login(p.get('id')||'TESTST', p.get('pw')||'1234'); }catch(e){ document.title='ERR '+e.message; } },{once:true});
+let tries=0;
+function go(){
+  const w=f.contentWindow;
+  try{
+    if(w && w.appState && typeof w.appState.login==='function'){
+      w.appState.login(id,pw);
+      if(w.appState.currentUser){ document.title='OK '+id; return; }
+    }
+  }catch(e){ document.title='ERR '+e.message; }
+  if(++tries<60) setTimeout(go,500);
+}
+f.onload=()=>setTimeout(go,1200);
+f.src='/';
 </script></body></html>
