@@ -91,7 +91,7 @@ export async function renderPdf(file, opts = {}) {
       const W = canvas.width;
       const H = canvas.height;
 
-      let rows = grid.rows.map(([a, b]) => [a / H, b / H]);
+      let rows = grid.rows.map(([a, b]) => ({ y0: a / H, y1: b / H }));
       const col = [Math.max(0, (grid.col[0] + 4) / W), Math.min(1, (grid.col[1] - 4) / W)];
 
       if (rows.length) {

@@ -196,6 +196,14 @@ async function flushPending() {
       await setDoc(reference, merged, { merge: true });
     } catch (fallbackError) {
       console.warn("Cloud save notice:", error, fallbackError);
+      // Never fail silently: the UI listens for this and tells the user the save did not happen.
+      try {
+        window.dispatchEvent(
+          new CustomEvent("ahrinu-save-error", {
+            detail: String((fallbackError && fallbackError.message) || fallbackError || error)
+          })
+        );
+      } catch {}
     }
   }
 }

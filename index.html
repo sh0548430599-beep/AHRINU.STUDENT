@@ -147,7 +147,7 @@
         </div>
     </div>
 
-    <script type="module" src="./assets/firebase-storage-fb3ad015887e.min.js"></script>
+    <script type="module" src="./assets/firebase-storage-65b6f1231f1c.min.js"></script>
     <script type="module" src="./assets/workbook.min.js"></script>
 
     <script>
@@ -2094,7 +2094,7 @@
             async openWorkbook(bookId, studentId) {
                 const wb = (mockDataStore.workbooks || []).find(w => w.id === bookId);
                 if (!wb) return;
-                const readOnly = Boolean(studentId);
+                const readOnly = false;
                 const sid = studentId || this.currentUser?.id;
                 this.showToast('טוען את החוברת...', 'success');
 
@@ -2112,7 +2112,7 @@
                     const boxes = (p.rows || []).map((r, ri) => {
                         const txt = (answers[i] && answers[i][ri]) || '';
                         return `<textarea class="wb-input" data-p="${i}" data-r="${ri}" ${readOnly ? 'readonly' : ''}
-                            style="left:${(c0 * 100).toFixed(2)}%;top:${(r[0] * 100).toFixed(2)}%;width:${((c1 - c0) * 100).toFixed(2)}%;height:${((r[1] - r[0]) * 100).toFixed(2)}%;"
+                            style="left:${(c0 * 100).toFixed(2)}%;top:${(r.y0 * 100).toFixed(2)}%;width:${((c1 - c0) * 100).toFixed(2)}%;height:${((r.y1 - r.y0) * 100).toFixed(2)}%;"
                             spellcheck="false">${esc(txt)}</textarea>`;
                     }).join('');
                     pagesHtml.push(`
@@ -2133,7 +2133,7 @@
                                 <h3 class="font-black text-lg flex items-center gap-2 truncate"><i class="fas fa-book-open"></i> ${esc(title)}</h3>
                                 <button onclick="appState.closeWorkbook()" class="hover:bg-white/20 w-9 h-9 rounded-lg flex items-center justify-center transition shrink-0"><i class="fas fa-times"></i></button>
                             </div>
-                            ${readOnly ? '' : `<div class="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs font-bold text-amber-800 shrink-0">כתבו רק בעמודה השמאלית. התשובות נשמרות אוטומטית.</div>`}
+                            <div class="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs font-bold text-amber-800 shrink-0">${studentId ? 'אתם ממלאים את הגיליון של התלמיד. ' : ''}כתבו רק בעמודה השמאלית. התשובות נשמרות אוטומטית.</div>
                             <div class="flex-1 overflow-auto p-3 sm:p-5" id="wb-scroll">${pagesHtml.join('')}</div>
                         </div>
                     </div>`;
@@ -3342,6 +3342,10 @@
                 content.style.transformOrigin = 'top right';
             }
         };
+
+        window.addEventListener('ahrinu-save-error', () => {
+            try { appState.showToast('השמירה נכשלה, נסו שוב', 'error'); } catch (e) {}
+        });
 
         window.onload = () => {
             try { localStorage.removeItem('ahrinuViewerId'); } catch (e) {}
