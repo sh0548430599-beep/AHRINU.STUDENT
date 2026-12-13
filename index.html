@@ -2128,7 +2128,7 @@
                             </div>
                             <div class="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs font-bold text-amber-800 shrink-0">
                                 ${targetName ? 'אתם ממלאים את הגיליון של התלמיד. ' : ''}כתבו רק בעמודה השמאלית. התשובות נשמרות אוטומטית.
-                                <span id="wb-edit-hint" style="display:none" class="block text-indigo-700 mt-1">מצב עריכת שדות: מחיקה בעזרת ×, או לחיצה על "הוסף שדה" ואז על המקום בדף. השינוי חל על כל התלמידים.</span>
+                                <span id="wb-edit-hint" style="display:none" class="block text-indigo-700 mt-1">מצב עריכת שדות: גררו את השדה כדי להזיז אותו, גררו את הריבוע הכחול שבפינה כדי להגדיל או להקטין, מחקו בעזרת ×, או לחצו "הוסף שדה" ואז על המקום בדף. השינוי חל על כל התלמידים.</span>
                             </div>
                             <div class="flex-1 overflow-auto p-3 sm:p-5" id="wb-scroll"></div>
                         </div>
@@ -2144,6 +2144,7 @@
                         this.wbOnInput(el);
                     });
                     scroll.addEventListener('click', (ev) => this.wbOnClick(ev));
+                    scroll.addEventListener('pointerdown', (ev) => this.wbDragStart(ev));
                 }
                 await this.wbPaint();
             },
@@ -2156,6 +2157,83 @@
 
             wbRowId(row, idx) {
                 return (row && row.id) ? String(row.id) : String(idx);
+            },
+
+            wbRowBox(page, row) {
+                const c0 = page && page.col ? page.col[0] : 0.07;
+                const c1 = page && page.col ? page.col[1] : 0.28;
+                return {
+                    x0: row && row.x0 != null ? row.x0 : c0,
+                    x1: row && row.x1 != null ? row.x1 : c1,
+                    y0: row ? row.y0 : 0,
+                    y1: row ? row.y1 : 0.02
+                };
+            },
+
+            wbFindRow(page, rid) {
+                const rows = (page && page.rows) || [];
+                for (let i = 0; i < rows.length; i++) {
+                    if (this.wbRowId(rows[i], i) === rid) return rows[i];
+                }
+                return null;
+            },
+
+            wbDragStart(ev) {
+                const cur = this._wbCurrent;
+                if (!cur || !cur.edit) return;
+                const host = ev.target && ev.target.closest ? ev.target.closest('.wb-move, .wb-resize') : null;
+                if (!host) return;
+                const wrap = host.closest('.wb-page-wrap');
+                const wb = this.wbGetBook();
+                if (!wrap || !wb) return;
+                const pi = Number(host.dataset.p);
+                const rid = host.dataset.r;
+                const page = wb.pages[pi];
+                const row = this.wbFindRow(page, rid);
+                if (!row) return;
+                ev.preventDefault();
+                ev.stopPropagation();
+                const rect = wrap.getBoundingClientRect();
+                const b0 = this.wbRowBox(page, row);
+                const mode = host.classList.contains('wb-resize') ? 'resize' : 'move';
+                const sx = ev.clientX, sy = ev.clientY;
+                const cw = rect.width || 1, ch = rect.height || 1;
+                const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+                const apply = (b) => {
+                    row.x0 = b.x0; row.x1 = b.x1; row.y0 = b.y0; row.y1 = b.y1;
+                    ['textarea', '.wb-move', '.wb-resize'].forEach(sel => {
+                        const el = wrap.querySelector(sel + '[data-r="' + rid + '"]');
+                        if (!el) return;
+                        el.style.left = (b.x0 * 100).toFixed(2) + '%';
+                        el.style.top = (b.y0 * 100).toFixed(2) + '%';
+                        el.style.width = ((b.x1 - b.x0) * 100).toFixed(2) + '%';
+                        el.style.height = ((b.y1 - b.y0) * 100).toFixed(2) + '%';
+                    });
+                };
+                const onMove = (e) => {
+                    const dx = (e.clientX - sx) / cw;
+                    const dy = (e.clientY - sy) / ch;
+                    if (mode === 'move') {
+                        const w = b0.x1 - b0.x0, h = b0.y1 - b0.y0;
+                        const x0 = clamp(b0.x0 + dx, 0, 1 - w);
+                        const y0 = clamp(b0.y0 + dy, 0, 1 - h);
+                        apply({ x0: x0, x1: x0 + w, y0: y0, y1: y0 + h });
+                    } else {
+                        apply({
+                            x0: b0.x0,
+                            x1: clamp(b0.x1 + dx, b0.x0 + 0.03, 1),
+                            y0: b0.y0,
+                            y1: clamp(b0.y1 + dy, b0.y0 + 0.012, 1)
+                        });
+                    }
+                };
+                const onUp = () => {
+                    document.removeEventListener('pointermove', onMove);
+                    document.removeEventListener('pointerup', onUp);
+                    this.syncToCloud();
+                };
+                document.addEventListener('pointermove', onMove);
+                document.addEventListener('pointerup', onUp);
             },
 
             async wbPaint() {
@@ -2178,10 +2256,15 @@
                     const boxes = rows.map((r, ri) => {
                         const rid = this.wbRowId(r, ri);
                         const txt = (cur.answers[i] && cur.answers[i][rid]) || '';
+                        const bx = this.wbRowBox(p, r);
+                        const geo = `left:${(bx.x0 * 100).toFixed(2)}%;top:${(bx.y0 * 100).toFixed(2)}%;width:${((bx.x1 - bx.x0) * 100).toFixed(2)}%;height:${((bx.y1 - bx.y0) * 100).toFixed(2)}%;`;
                         const box = `<textarea class="wb-input" data-p="${i}" data-r="${rid}" spellcheck="false"
-                            style="left:${(c0 * 100).toFixed(2)}%;top:${(r.y0 * 100).toFixed(2)}%;width:${((c1 - c0) * 100).toFixed(2)}%;height:${((r.y1 - r.y0) * 100).toFixed(2)}%;">${esc(txt)}</textarea>`;
-                        const del = cur.edit ? `<button class="wb-del" data-p="${i}" data-r="${rid}" title="מחיקת שדה" style="left:${(c0 * 100 + 0.4).toFixed(2)}%;top:${(r.y0 * 100).toFixed(2)}%;">&times;</button>` : '';
-                        return box + del;
+                            style="${geo}${cur.edit ? 'pointer-events:none;' : ''}">${esc(txt)}</textarea>`;
+                        if (!cur.edit) return box;
+                        return box
+                            + `<div class="wb-move" data-p="${i}" data-r="${rid}" title="גרירה להזזה" style="${geo}"></div>`
+                            + `<div class="wb-resize" data-p="${i}" data-r="${rid}" title="גרירה לשינוי גודל" style="left:${(bx.x1 * 100).toFixed(2)}%;top:${(bx.y1 * 100).toFixed(2)}%;"></div>`
+                            + `<button class="wb-del" data-p="${i}" data-r="${rid}" title="מחיקת שדה" style="left:${(bx.x0 * 100 + 0.4).toFixed(2)}%;top:${(bx.y0 * 100).toFixed(2)}%;">&times;</button>`;
                     }).join('');
                     parts.push(`
                         <div class="relative mb-5 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
@@ -3521,6 +3604,9 @@
         };
     </script>
     <style>
+        .wb-move{position:absolute;cursor:move;background:rgba(99,102,241,.10);border:1px dashed rgba(99,102,241,.55);border-radius:3px;touch-action:none;z-index:2;}
+        .wb-resize{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;background:#4f46e5;border:2px solid #fff;border-radius:4px;cursor:nwse-resize;touch-action:none;z-index:3;box-shadow:0 1px 3px rgba(0,0,0,.3);}
+        .wb-del{z-index:4;}
         .wb-input{position:absolute;margin:0;padding:2px 4px;background:rgba(255,255,255,.72);border:1px dashed rgba(99,102,241,.45);border-radius:3px;font-size:11px;line-height:1.3;font-family:inherit;color:#0f172a;resize:none;overflow:auto;box-sizing:border-box;}
         .wb-input:focus{background:#fff;border-color:#4f46e5;outline:none;box-shadow:0 0 0 2px rgba(79,70,229,.2);}
 .wb-del{position:absolute;z-index:6;transform:translate(-50%,-50%);width:18px;height:18px;border-radius:9999px;background:#e11d48;color:#fff;font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.35);border:none;cursor:pointer}
