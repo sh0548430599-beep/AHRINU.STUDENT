@@ -2129,6 +2129,7 @@
                 const scroll = document.getElementById('wb-scroll');
                 if (scroll) {
                     scroll.addEventListener('input', (ev) => {
+                        if (!ev.isTrusted) return;
                         const el = ev.target;
                         if (!el || !el.classList || !el.classList.contains('wb-input') || el.readOnly) return;
                         this.wbOnInput(el);

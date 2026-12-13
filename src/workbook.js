@@ -33,7 +33,7 @@ function detectGrid(ctx, w, h) {
   const vCand = [];
   for (let x = 0; x < w; x++) if (colCount[x] > sampled * 0.35) vCand.push(x);
   const V = groupRuns(vCand);
-  if (V.length < 2) return { rows: [], col: [0.03, 0.25] };
+  if (V.length < 2 || V[1] - V[0] < w * 0.1) return { rows: [], col: null };
 
   const x0 = V[0];
   const x1 = V[V.length - 1];
@@ -92,7 +92,9 @@ export async function renderPdf(file, opts = {}) {
       const H = canvas.height;
 
       let rows = grid.rows.map(([a, b]) => ({ y0: a / H, y1: b / H }));
-      const col = [Math.max(0, (grid.col[0] + 4) / W), Math.min(1, (grid.col[1] - 4) / W)];
+      const col = grid.col
+        ? [Math.max(0, (grid.col[0] + 4) / W), Math.min(1, (grid.col[1] - 4) / W)]
+        : [0.065, 0.28];
 
       if (rows.length) {
         // Drop a leading column-header band (it holds the titles הפסוק / רש"י / הקושי / הביאור).
