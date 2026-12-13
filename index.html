@@ -10,7 +10,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png">
     <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
     <link rel="preload" href="./assets/fonts/heebo-hebrew-f1f7cfaef594.woff2" as="font" type="font/woff2" crossorigin>
-    <link href="./assets/tailwind-028d90155cb7.min.css" rel="stylesheet">
+    <link href="./assets/tailwind-e1e0bdb07c54.min.css" rel="stylesheet">
     <link href="./assets/icons-52930673420b.min.css" rel="stylesheet">
     <script src="./assets/purify-3.0.6.min.js"></script>
     <style>
@@ -2091,50 +2091,37 @@
                 });
             },
 
-            async openWorkbook(bookId, studentId) {
+                        async openWorkbook(bookId, studentId) {
                 const wb = (mockDataStore.workbooks || []).find(w => w.id === bookId);
                 if (!wb) return;
-                const readOnly = false;
                 const sid = studentId || this.currentUser?.id;
+                const isTeacher = this.currentUser?.role === 'teacher';
                 this.showToast('טוען את החוברת...', 'success');
 
                 const answers = await this.wbLoadAnswers(bookId, sid);
-                this._wbCurrent = { bookId: bookId, studentId: sid, answers: answers, readOnly: readOnly, timer: null };
+                this._wbCurrent = { bookId: bookId, studentId: sid, answers: answers, edit: false, placePage: null, timer: null };
 
+                const targetName = (studentId && studentId !== this.currentUser?.id)
+                    ? ((mockDataStore.users.find(u => u.id === studentId) || {}).name || '')
+                    : '';
                 const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                const pagesHtml = [];
-                for (let i = 0; i < wb.pages.length; i++) {
-                    const p = wb.pages[i];
-                    const src = await this.wbFetchPage(p.pid);
-                    if (!src) continue;
-                    const c0 = p.col ? p.col[0] : 0.07;
-                    const c1 = p.col ? p.col[1] : 0.28;
-                    const boxes = (p.rows || []).map((r, ri) => {
-                        const txt = (answers[i] && answers[i][ri]) || '';
-                        return `<textarea class="wb-input" data-p="${i}" data-r="${ri}" ${readOnly ? 'readonly' : ''}
-                            style="left:${(c0 * 100).toFixed(2)}%;top:${(r.y0 * 100).toFixed(2)}%;width:${((c1 - c0) * 100).toFixed(2)}%;height:${((r.y1 - r.y0) * 100).toFixed(2)}%;"
-                            spellcheck="false">${esc(txt)}</textarea>`;
-                    }).join('');
-                    pagesHtml.push(`
-                        <div class="relative mb-5 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-                            <div class="text-[11px] font-bold text-slate-400 px-3 py-1 bg-slate-50 border-b border-slate-100">עמוד ${i + 1}</div>
-                            <div class="relative wb-page-wrap">
-                                <img src="${src}" class="w-full block select-none" draggable="false" />
-                                ${boxes}
-                            </div>
-                        </div>`);
-                }
+                const title = esc(wb.title) + (targetName ? ' — ' + esc(targetName) : '');
 
-                const title = wb.title + (readOnly ? ' — ' + esc((mockDataStore.users.find(u => u.id === studentId) || {}).name || '') : '');
                 const html = `
                     <div id="wb-viewer" class="fixed inset-0 bg-slate-900/70 z-[9998] flex items-start justify-center backdrop-blur-sm p-2 sm:p-6" dir="rtl">
                         <div class="bg-slate-100 rounded-2xl w-full max-w-5xl max-h-[94vh] flex flex-col overflow-hidden shadow-2xl">
                             <div class="bg-indigo-700 p-4 text-white flex justify-between items-center shrink-0 gap-3">
-                                <h3 class="font-black text-lg flex items-center gap-2 truncate"><i class="fas fa-book-open"></i> ${esc(title)}</h3>
-                                <button onclick="appState.closeWorkbook()" class="hover:bg-white/20 w-9 h-9 rounded-lg flex items-center justify-center transition shrink-0"><i class="fas fa-times"></i></button>
+                                <h3 class="font-black text-lg flex items-center gap-2 truncate"><i class="fas fa-book-open"></i> ${title}</h3>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    ${isTeacher ? `<button id="wb-edit-btn" onclick="appState.wbToggleEdit()" class="bg-white/15 hover:bg-white/25 border border-white/30 px-3 py-2 rounded-lg text-sm font-bold flex items-center gap-2"><i class="fas fa-pen"></i> עריכת שדות</button>` : ''}
+                                    <button onclick="appState.closeWorkbook()" class="hover:bg-white/20 w-9 h-9 rounded-lg flex items-center justify-center transition"><i class="fas fa-times"></i></button>
+                                </div>
                             </div>
-                            <div class="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs font-bold text-amber-800 shrink-0">${studentId ? 'אתם ממלאים את הגיליון של התלמיד. ' : ''}כתבו רק בעמודה השמאלית. התשובות נשמרות אוטומטית.</div>
-                            <div class="flex-1 overflow-auto p-3 sm:p-5" id="wb-scroll">${pagesHtml.join('')}</div>
+                            <div class="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs font-bold text-amber-800 shrink-0">
+                                ${targetName ? 'אתם ממלאים את הגיליון של התלמיד. ' : ''}כתבו רק בעמודה השמאלית. התשובות נשמרות אוטומטית.
+                                <span id="wb-edit-hint" style="display:none" class="block text-indigo-700 mt-1">מצב עריכת שדות: מחיקה בעזרת ×, או לחיצה על "הוסף שדה" ואז על המקום בדף. השינוי חל על כל התלמידים.</span>
+                            </div>
+                            <div class="flex-1 overflow-auto p-3 sm:p-5" id="wb-scroll"></div>
                         </div>
                     </div>`;
                 document.body.insertAdjacentHTML('beforeend', html);
@@ -2146,16 +2133,122 @@
                         if (!el || !el.classList || !el.classList.contains('wb-input') || el.readOnly) return;
                         this.wbOnInput(el);
                     });
+                    scroll.addEventListener('click', (ev) => this.wbOnClick(ev));
                 }
+                await this.wbPaint();
+            },
+
+            wbGetBook() {
+                const cur = this._wbCurrent;
+                if (!cur) return null;
+                return (mockDataStore.workbooks || []).find(w => w.id === cur.bookId) || null;
+            },
+
+            wbRowId(row, idx) {
+                return (row && row.id) ? String(row.id) : String(idx);
+            },
+
+            async wbPaint() {
+                const cur = this._wbCurrent;
+                const wb = this.wbGetBook();
+                const scroll = document.getElementById('wb-scroll');
+                if (!cur || !wb || !scroll) return;
+                const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                const parts = [];
+                for (let i = 0; i < wb.pages.length; i++) {
+                    const p = wb.pages[i];
+                    const src = await this.wbFetchPage(p.pid);
+                    if (!src) continue;
+                    const c0 = p.col ? p.col[0] : 0.07;
+                    const c1 = p.col ? p.col[1] : 0.28;
+                    const rows = p.rows || [];
+                    const boxes = rows.map((r, ri) => {
+                        const rid = this.wbRowId(r, ri);
+                        const txt = (cur.answers[i] && cur.answers[i][rid]) || '';
+                        const box = `<textarea class="wb-input" data-p="${i}" data-r="${rid}" spellcheck="false"
+                            style="left:${(c0 * 100).toFixed(2)}%;top:${(r.y0 * 100).toFixed(2)}%;width:${((c1 - c0) * 100).toFixed(2)}%;height:${((r.y1 - r.y0) * 100).toFixed(2)}%;">${esc(txt)}</textarea>`;
+                        const del = cur.edit ? `<button class="wb-del" data-p="${i}" data-r="${rid}" title="מחיקת שדה" style="left:${(c0 * 100 + 0.4).toFixed(2)}%;top:${(r.y0 * 100).toFixed(2)}%;">&times;</button>` : '';
+                        return box + del;
+                    }).join('');
+                    parts.push(`
+                        <div class="relative mb-5 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+                            <div class="flex items-center justify-between text-[11px] font-bold text-slate-500 px-3 py-1 bg-slate-50 border-b border-slate-100">
+                                <span>עמוד ${i + 1} · ${rows.length} שדות</span>
+                                ${cur.edit ? `<button class="wb-add" data-p="${i}">+ הוסף שדה</button>` : ''}
+                            </div>
+                            <div class="relative wb-page-wrap" data-page="${i}">
+                                <img src="${src}" class="w-full block select-none" draggable="false" />
+                                ${boxes}
+                            </div>
+                        </div>`);
+                }
+                scroll.innerHTML = parts.join('');
+            },
+
+            wbToggleEdit() {
+                const cur = this._wbCurrent;
+                if (!cur || this.currentUser?.role !== 'teacher') return;
+                cur.edit = !cur.edit;
+                cur.placePage = null;
+                const btn = document.getElementById('wb-edit-btn');
+                if (btn) btn.innerHTML = cur.edit ? '<i class="fas fa-check"></i> סיום עריכה' : '<i class="fas fa-pen"></i> עריכת שדות';
+                const hint = document.getElementById('wb-edit-hint');
+                if (hint) hint.style.display = cur.edit ? 'block' : 'none';
+                this.wbPaint();
+            },
+
+            wbOnClick(ev) {
+                const cur = this._wbCurrent;
+                if (!cur || !cur.edit) return;
+                const del = ev.target.closest('.wb-del');
+                if (del) { this.wbDeleteRow(Number(del.dataset.p), del.dataset.r); return; }
+                const add = ev.target.closest('.wb-add');
+                if (add) {
+                    cur.placePage = Number(add.dataset.p);
+                    this.showToast('לחצו על המקום בדף שבו יופיע השדה החדש', 'success');
+                    return;
+                }
+                const wrap = ev.target.closest('.wb-page-wrap');
+                if (wrap && cur.placePage !== null && cur.placePage === Number(wrap.dataset.page)) {
+                    if (ev.target.classList && ev.target.classList.contains('wb-input')) return;
+                    const rect = wrap.getBoundingClientRect();
+                    const y = (ev.clientY - rect.top) / rect.height;
+                    this.wbAddRow(Number(wrap.dataset.page), y);
+                    cur.placePage = null;
+                }
+            },
+
+            wbAddRow(pi, y) {
+                const wb = this.wbGetBook();
+                if (!wb || !wb.pages[pi]) return;
+                const p = wb.pages[pi];
+                p.rows = p.rows || [];
+                const h = 0.055;
+                const y0 = Math.max(0.005, Math.min(0.99 - h, (y || 0.5) - h / 2));
+                p.rows.push({ id: 'n' + Date.now().toString(36) + Math.floor(Math.random() * 100), y0: Number(y0.toFixed(4)), y1: Number((y0 + h).toFixed(4)) });
+                p.rows.sort((a, b) => a.y0 - b.y0);
+                this.syncToCloud();
+                this.showToast('השדה נוסף לכל התלמידים', 'success');
+                this.wbPaint();
+            },
+
+            wbDeleteRow(pi, rid) {
+                const wb = this.wbGetBook();
+                if (!wb || !wb.pages[pi]) return;
+                const p = wb.pages[pi];
+                p.rows = (p.rows || []).filter((r, ri) => this.wbRowId(r, ri) !== String(rid));
+                this.syncToCloud();
+                this.showToast('השדה נמחק', 'success');
+                this.wbPaint();
             },
 
             wbOnInput(el) {
                 const cur = this._wbCurrent;
                 if (!cur || cur.readOnly) return;
                 const pi = Number(el.dataset.p);
-                const ri = Number(el.dataset.r);
+                const rid = String(el.dataset.r);
                 cur.answers[pi] = cur.answers[pi] || {};
-                cur.answers[pi][ri] = el.value;
+                cur.answers[pi][rid] = el.value;
                 if (cur.timer) clearTimeout(cur.timer);
                 cur.timer = setTimeout(() => {
                     this.wbSaveAnswers(cur.bookId, cur.studentId, cur.answers);
@@ -2211,7 +2304,7 @@
                                                 <div class="text-xs text-slate-500 mt-1">${(wb.pages || []).length} עמודים · ${this.wbTotalCells(wb)} תאים למילוי</div>
                                             </div>
                                             <div class="flex gap-2">
-                                                <button onclick="appState.openWorkbook('${escJs(wb.id)}')" class="text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-3 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1"><i class="fas fa-eye"></i> צפייה</button>
+                                                <button onclick="appState.openWorkbook('${escJs(wb.id)}')" class="text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-3 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1"><i class="fas fa-pen"></i> עריכה</button>
                                                 <button onclick="appState.wbDelete('${escJs(wb.id)}')" class="text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1"><i class="fas fa-trash"></i> מחיקה</button>
                                             </div>
                                         </div>
@@ -3359,6 +3452,10 @@
     <style>
         .wb-input{position:absolute;margin:0;padding:2px 4px;background:rgba(255,255,255,.72);border:1px dashed rgba(99,102,241,.45);border-radius:3px;font-size:11px;line-height:1.3;font-family:inherit;color:#0f172a;resize:none;overflow:auto;box-sizing:border-box;}
         .wb-input:focus{background:#fff;border-color:#4f46e5;outline:none;box-shadow:0 0 0 2px rgba(79,70,229,.2);}
+.wb-del{position:absolute;z-index:6;transform:translate(-50%,-50%);width:18px;height:18px;border-radius:9999px;background:#e11d48;color:#fff;font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.35);border:none;cursor:pointer}
+.wb-del:hover{background:#be123c}
+.wb-add{color:#4338ca;font-weight:800;padding:2px 8px;border-radius:6px;background:#eef2ff;border:none;cursor:pointer}
+.wb-add:hover{background:#e0e7ff}
         @media(min-width:768px){.wb-input{font-size:13px;padding:3px 6px;}}
     </style>
 </body>
