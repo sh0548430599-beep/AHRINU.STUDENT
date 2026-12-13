@@ -10,7 +10,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png">
     <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
     <link rel="preload" href="./assets/fonts/heebo-hebrew-f1f7cfaef594.woff2" as="font" type="font/woff2" crossorigin>
-    <link href="./assets/tailwind-fd636ec4b844.min.css" rel="stylesheet">
+    <link href="./assets/tailwind-028d90155cb7.min.css" rel="stylesheet">
     <link href="./assets/icons-52930673420b.min.css" rel="stylesheet">
     <script src="./assets/purify-3.0.6.min.js"></script>
     <style>
@@ -148,10 +148,13 @@
     </div>
 
     <script type="module" src="./assets/firebase-storage-fb3ad015887e.min.js"></script>
+    <script type="module" src="./assets/workbook.min.js"></script>
 
     <script>
         // כתובת שרת ה-API המאובטח (Google Apps Script)
         const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycby3-NLrnUg29CSSIYBRn5CtOHt0VdbLo9UxeuBPWF7euBZgHHpOTG64f4TRAbuCw0PRPg/exec";
+        const FIREBASE_API_KEY = "AIzaSyC5-eKe4v_X2uPYss0FU0FxwvrzMDcbPAQ";
+        const FS_BASE = "https://firestore.googleapis.com/v1/projects/ashrinuseva/databases/(default)/documents";
 
         const initialMockData = {
             users: [],
@@ -165,7 +168,8 @@
             aiEnabledForStudents: {},
             archives: {},
             chat: [],
-            chatReads: {}
+            chatReads: {},
+            workbooks: []
         };
 
         let mockDataStore = JSON.parse(JSON.stringify(initialMockData));
@@ -1754,10 +1758,11 @@
                             <button onclick="appState.setTeacherTab('live')" class="${this.teacherTab === 'live' ? 'border-b-2 border-indigo-600 text-indigo-700 font-black' : 'text-slate-500 hover:text-slate-700 font-bold'} px-3 sm:px-4 py-2 transition flex items-center gap-2 shrink-0"><i class="fas fa-broadcast-tower"></i> שידור חי ו-AI</button>
                             <button onclick="appState.setTeacherTab('grades')" class="${this.teacherTab === 'grades' ? 'border-b-2 border-emerald-600 text-emerald-700 font-black' : 'text-slate-500 hover:text-slate-700 font-bold'} px-3 sm:px-4 py-2 transition flex items-center gap-2 shrink-0"><i class="fas fa-table"></i> ציונים ומעקב</button>
                             <button onclick="appState.setTeacherTab('students')" class="${this.teacherTab === 'students' ? 'border-b-2 border-indigo-600 text-indigo-700 font-black' : 'text-slate-500 hover:text-slate-700 font-bold'} px-3 sm:px-4 py-2 transition flex items-center gap-2 shrink-0"><i class="fas fa-user-graduate"></i> תלמידי הכיתה</button>
+                            <button onclick="appState.setTeacherTab('workbook')" class="${this.teacherTab === 'workbook' ? 'border-b-2 border-amber-600 text-amber-700 font-black' : 'text-slate-500 hover:text-slate-700 font-bold'} px-3 sm:px-4 py-2 transition flex items-center gap-2 shrink-0"><i class="fas fa-book-open"></i> חוברת עבודה</button>
                             <button onclick="appState.setTeacherTab('chat')" class="${this.teacherTab === 'chat' ? 'border-b-2 border-blue-600 text-blue-700 font-black' : 'text-slate-500 hover:text-slate-700 font-bold'} px-3 sm:px-4 py-2 transition flex items-center gap-2 shrink-0"><i class="fas fa-comments"></i> תקשורת כיתתית<span id="teacher-chat-badge" style="${this.getUnreadCount() ? '' : 'display:none'}" class="bg-rose-500 text-white text-[11px] font-black rounded-full min-w-[20px] h-5 px-1.5 inline-flex items-center justify-center">${this.getUnreadCount() || ''}</span></button>
                         </div>
                         <div class="flex-1 p-4 relative">
-                            ${this.teacherTab === 'live' ? this.renderTeacherLiveTab(cls) : this.teacherTab === 'grades' ? this.renderTeacherGradesTab(cls) : this.teacherTab === 'students' ? this.renderTeacherStudentsTab(cls) : this.renderTeacherChatTab(cls)}
+                            ${this.teacherTab === 'live' ? this.renderTeacherLiveTab(cls) : this.teacherTab === 'grades' ? this.renderTeacherGradesTab(cls) : this.teacherTab === 'students' ? this.renderTeacherStudentsTab(cls) : this.teacherTab === 'workbook' ? this.renderTeacherWorkbookTab(cls) : this.renderTeacherChatTab(cls)}
                         </div>
                     </div>
                 `;
@@ -1777,6 +1782,29 @@
                 return (mockDataStore.users || []).filter(u => u.role === 'student' && u.className === cls);
             },
 
+            toggleTeacherPasswords() {
+                this.teacherPasswordsVisible = !this.teacherPasswordsVisible;
+                this.render();
+            },
+
+            teacherResetStudentCode(userId) {
+                if (this.currentUser?.role !== 'teacher') return;
+                const cls = this.currentUser.className || '';
+                const u = (mockDataStore.users || []).find(x => x.id === userId);
+                if (!u || u.role !== 'student' || u.className !== cls) {
+                    return this.showToast('התלמיד אינו משויך לכיתה שלך', 'error');
+                }
+                const suggested = String(Math.floor(100000 + Math.random() * 900000));
+                this.showPrompt('קוד חדש עבור ' + u.name + ':', suggested, (code) => {
+                    const val = String(code || '').trim();
+                    if (!val) return;
+                    u.password = val;
+                    this.syncToCloud();
+                    this.showToast('הקוד עודכן', 'success');
+                    this.render();
+                });
+            },
+
             renderTeacherStudentsTab(cls) {
                 const myStudents = this.getTeacherClassStudents();
                 return `
@@ -1786,9 +1814,14 @@
                                 <h3 class="font-black text-white flex items-center gap-2 text-lg"><i class="fas fa-user-graduate"></i> תלמידי כיתה ${cls}</h3>
                                 <p class="text-indigo-100 text-xs mt-1">${myStudents.length} תלמידים משויכים לכיתה שלך</p>
                             </div>
-                            <button onclick="appState.teacherStudentModal()" class="bg-white text-indigo-700 hover:bg-indigo-50 px-4 py-2 rounded-xl text-sm font-bold shadow-sm transition flex items-center gap-2">
-                                <i class="fas fa-plus"></i> הוסף תלמיד לכיתה
-                            </button>
+                            <div class="flex gap-2">
+                                <button onclick="appState.toggleTeacherPasswords()" class="bg-indigo-500/30 hover:bg-indigo-500/50 text-white px-4 py-2 rounded-xl text-sm font-bold shadow-sm transition flex items-center gap-2">
+                                    <i class="fas ${this.teacherPasswordsVisible ? 'fa-eye-slash' : 'fa-eye'}"></i> ${this.teacherPasswordsVisible ? 'הסתר קודים' : 'הצג קודים'}
+                                </button>
+                                <button onclick="appState.teacherStudentModal()" class="bg-white text-indigo-700 hover:bg-indigo-50 px-4 py-2 rounded-xl text-sm font-bold shadow-sm transition flex items-center gap-2">
+                                    <i class="fas fa-plus"></i> הוסף תלמיד לכיתה
+                                </button>
+                            </div>
                         </div>
                         <div class="flex-1 overflow-auto p-0 relative">
                             ${myStudents.length ? `
@@ -1797,6 +1830,7 @@
                                     <tr>
                                         <th class="p-3 font-bold">שם התלמיד</th>
                                         <th class="p-3 font-bold">ת"ז / מספר משתמש</th>
+                                        <th class="p-3 font-bold">קוד כניסה</th>
                                         <th class="p-3 font-bold">כניסה אחרונה</th>
                                         <th class="p-3 font-bold">פעולות</th>
                                     </tr>
@@ -1806,10 +1840,12 @@
                                         <tr class="border-b border-slate-100 hover:bg-slate-50 transition">
                                             <td class="p-3 font-bold text-slate-800">${sanitizeInput(String(st.name || ''))}</td>
                                             <td class="p-3 font-mono text-slate-600" dir="ltr">${sanitizeInput(String(st.id || ''))}</td>
+                                            <td class="p-3 font-mono text-slate-700" dir="ltr">${this.teacherPasswordsVisible ? sanitizeInput(String(st.password || '')) : '••••••'}</td>
                                             <td class="p-3 text-slate-500">${st.lastLogin ? sanitizeInput(String(st.lastLogin)) : '—'}</td>
                                             <td class="p-3">
                                                 <div class="flex gap-2">
                                                     <button onclick="appState.teacherStudentModal('${escJs(st.id)}')" class="text-blue-600 hover:bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1"><i class="fas fa-edit"></i> עריכה</button>
+                                                    <button onclick="appState.teacherResetStudentCode('${escJs(st.id)}')" class="text-amber-700 hover:bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1"><i class="fas fa-key"></i> איפוס קוד</button>
                                                     <button onclick="appState.teacherConfirmDeleteStudent('${escJs(st.id)}', '${escJs(st.name || '')}')" class="text-rose-600 hover:bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1"><i class="fas fa-trash"></i> מחיקה</button>
                                                 </div>
                                             </td>
@@ -1859,8 +1895,8 @@
                                     <input type="text" id="t-student-id" value="${escJs(student.id || '')}" class="w-full py-2 px-3 border border-slate-300 rounded-lg outline-none focus:border-indigo-500 font-mono text-left" dir="ltr" placeholder="למשל: 123456789">
                                 </div>
                                 <div>
-                                    <label class="block text-sm font-bold text-slate-700 mb-1">${userId ? 'סיסמה חדשה (לא חובה)' : 'סיסמה ראשונית'}</label>
-                                    <input type="text" id="t-student-pass" value="" class="w-full py-2 px-3 border border-slate-300 rounded-lg outline-none focus:border-indigo-500 font-mono" dir="ltr" placeholder="${userId ? 'השאירו ריק כדי לשמור את הסיסמה הקיימת' : 'סיסמה לכניסה'}">
+                                    <label class="block text-sm font-bold text-slate-700 mb-1">${userId ? 'קוד / סיסמה לכניסה' : 'קוד ראשוני לכניסה'}</label>
+                                    <input type="text" id="t-student-pass" value="${escJs(student.password || '')}" class="w-full py-2 px-3 border border-slate-300 rounded-lg outline-none focus:border-indigo-500 font-mono" dir="ltr" placeholder="קוד לכניסה">
                                 </div>
                                 <div class="flex justify-end gap-2 mt-4 pt-2 border-t border-slate-200">
                                     <button onclick="document.getElementById('${modalId}').remove()" class="px-5 py-2.5 text-slate-600 hover:bg-slate-200 rounded-xl font-bold transition">ביטול</button>
@@ -1932,6 +1968,269 @@
                     this.render();
                 });
             },
+
+            // ===== חוברות עבודה (PDF) =====
+            getClassWorkbooks(cls) {
+                return (mockDataStore.workbooks || []).filter(w => w.className === cls);
+            },
+
+            async wbFetchPage(pid) {
+                if (!pid) return null;
+                this._wbPageCache = this._wbPageCache || {};
+                if (this._wbPageCache[pid]) return this._wbPageCache[pid];
+                try {
+                    const res = await fetch(`${FS_BASE}/workbookPages/${encodeURIComponent(pid)}?key=${FIREBASE_API_KEY}`);
+                    if (!res.ok) return null;
+                    const j = await res.json();
+                    const data = j && j.fields && j.fields.data ? j.fields.data.stringValue : null;
+                    if (data) this._wbPageCache[pid] = data;
+                    return data;
+                } catch (e) {
+                    return null;
+                }
+            },
+
+            async wbSavePage(pid, dataUrl) {
+                try {
+                    const res = await fetch(`${FS_BASE}/workbookPages/${encodeURIComponent(pid)}?key=${FIREBASE_API_KEY}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ fields: { data: { stringValue: dataUrl } } })
+                    });
+                    return res.ok;
+                } catch (e) {
+                    return false;
+                }
+            },
+
+            async wbLoadAnswers(wbId, studentId) {
+                try {
+                    const res = await fetch(`${FS_BASE}/workbookAnswers/${encodeURIComponent(wbId + '__' + studentId)}?key=${FIREBASE_API_KEY}`);
+                    if (!res.ok) return {};
+                    const j = await res.json();
+                    const raw = j && j.fields && j.fields.data ? j.fields.data.stringValue : null;
+                    return raw ? JSON.parse(raw) : {};
+                } catch (e) {
+                    return {};
+                }
+            },
+
+            async wbSaveAnswers(wbId, studentId, answers) {
+                try {
+                    await fetch(`${FS_BASE}/workbookAnswers/${encodeURIComponent(wbId + '__' + studentId)}?key=${FIREBASE_API_KEY}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ fields: { data: { stringValue: JSON.stringify(answers) } } })
+                    });
+                } catch (e) {}
+            },
+
+            wbUploadStart() {
+                if (this.currentUser?.role !== 'teacher' && this.currentUser?.role !== 'admin') return;
+                const input = document.createElement('input');
+                input.type = 'file';
+                input.accept = 'application/pdf';
+                input.style.display = 'none';
+                document.body.appendChild(input);
+                input.addEventListener('change', () => {
+                    const f = input.files && input.files[0];
+                    input.remove();
+                    if (f) this.wbUploadFile(f);
+                });
+                input.click();
+            },
+
+            async wbUploadFile(file) {
+                const cls = this.currentUser?.className || '';
+                if (!window.workbookTools) return this.showToast('מודול ה-PDF לא נטען, נסו לרענן', 'error');
+                this.showToast('ממיר את ה-PDF, נא להמתין...', 'success');
+                let pages;
+                try {
+                    pages = await window.workbookTools.renderPdf(file, { width: 1200 });
+                } catch (e) {
+                    return this.showToast('לא הצלחתי לקרוא את ה-PDF', 'error');
+                }
+                if (!pages || !pages.length) return this.showToast('לא נמצאו עמודים בקובץ', 'error');
+
+                const suggested = (file.name || 'חוברת עבודה').replace(/\.pdf$/i, '');
+                this.showPrompt('שם החוברת:', suggested, async (title) => {
+                    if (!title || !title.trim()) return;
+                    this.showToast('מעלה את החוברת...', 'success');
+                    const wbId = 'wb' + Date.now();
+                    const meta = [];
+                    for (let i = 0; i < pages.length; i++) {
+                        const pid = wbId + '_p' + (i + 1);
+                        const ok = await this.wbSavePage(pid, pages[i].dataUrl);
+                        if (!ok) return this.showToast('העלאת העמוד ' + (i + 1) + ' נכשלה', 'error');
+                        meta.push({ pid: pid, rows: pages[i].rows || [], col: pages[i].col || [0.07, 0.28] });
+                    }
+                    mockDataStore.workbooks = mockDataStore.workbooks || [];
+                    mockDataStore.workbooks.push({
+                        id: wbId,
+                        className: cls,
+                        title: title.trim(),
+                        createdBy: this.currentUser.id,
+                        createdAt: new Date().toISOString(),
+                        pages: meta
+                    });
+                    this.syncToCloud();
+                    this.showToast('החוברת עלתה ותופיע לכל תלמידי הכיתה', 'success');
+                    this.render();
+                });
+            },
+
+            async wbDelete(bookId) {
+                const wb = (mockDataStore.workbooks || []).find(w => w.id === bookId);
+                if (!wb) return;
+                if (this.currentUser?.role !== 'admin' && wb.createdBy !== this.currentUser?.id) return;
+                this.showConfirm('למחוק את החוברת "' + wb.title + '" ואת כל התשובות של התלמידים?', () => {
+                    mockDataStore.workbooks = (mockDataStore.workbooks || []).filter(w => w.id !== bookId);
+                    this.syncToCloud();
+                    this.showToast('החוברת נמחקה', 'success');
+                    this.render();
+                });
+            },
+
+            async openWorkbook(bookId, studentId) {
+                const wb = (mockDataStore.workbooks || []).find(w => w.id === bookId);
+                if (!wb) return;
+                const readOnly = Boolean(studentId);
+                const sid = studentId || this.currentUser?.id;
+                this.showToast('טוען את החוברת...', 'success');
+
+                const answers = await this.wbLoadAnswers(bookId, sid);
+                this._wbCurrent = { bookId: bookId, studentId: sid, answers: answers, readOnly: readOnly, timer: null };
+
+                const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                const pagesHtml = [];
+                for (let i = 0; i < wb.pages.length; i++) {
+                    const p = wb.pages[i];
+                    const src = await this.wbFetchPage(p.pid);
+                    if (!src) continue;
+                    const c0 = p.col ? p.col[0] : 0.07;
+                    const c1 = p.col ? p.col[1] : 0.28;
+                    const boxes = (p.rows || []).map((r, ri) => {
+                        const txt = (answers[i] && answers[i][ri]) || '';
+                        return `<textarea class="wb-input" data-p="${i}" data-r="${ri}" ${readOnly ? 'readonly' : ''}
+                            style="left:${(c0 * 100).toFixed(2)}%;top:${(r[0] * 100).toFixed(2)}%;width:${((c1 - c0) * 100).toFixed(2)}%;height:${((r[1] - r[0]) * 100).toFixed(2)}%;"
+                            spellcheck="false">${esc(txt)}</textarea>`;
+                    }).join('');
+                    pagesHtml.push(`
+                        <div class="relative mb-5 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+                            <div class="text-[11px] font-bold text-slate-400 px-3 py-1 bg-slate-50 border-b border-slate-100">עמוד ${i + 1}</div>
+                            <div class="relative wb-page-wrap">
+                                <img src="${src}" class="w-full block select-none" draggable="false" />
+                                ${boxes}
+                            </div>
+                        </div>`);
+                }
+
+                const title = wb.title + (readOnly ? ' — ' + esc((mockDataStore.users.find(u => u.id === studentId) || {}).name || '') : '');
+                const html = `
+                    <div id="wb-viewer" class="fixed inset-0 bg-slate-900/70 z-[9998] flex items-start justify-center backdrop-blur-sm p-2 sm:p-6" dir="rtl">
+                        <div class="bg-slate-100 rounded-2xl w-full max-w-5xl max-h-[94vh] flex flex-col overflow-hidden shadow-2xl">
+                            <div class="bg-indigo-700 p-4 text-white flex justify-between items-center shrink-0 gap-3">
+                                <h3 class="font-black text-lg flex items-center gap-2 truncate"><i class="fas fa-book-open"></i> ${esc(title)}</h3>
+                                <button onclick="appState.closeWorkbook()" class="hover:bg-white/20 w-9 h-9 rounded-lg flex items-center justify-center transition shrink-0"><i class="fas fa-times"></i></button>
+                            </div>
+                            ${readOnly ? '' : `<div class="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs font-bold text-amber-800 shrink-0">כתבו רק בעמודה השמאלית. התשובות נשמרות אוטומטית.</div>`}
+                            <div class="flex-1 overflow-auto p-3 sm:p-5" id="wb-scroll">${pagesHtml.join('')}</div>
+                        </div>
+                    </div>`;
+                document.body.insertAdjacentHTML('beforeend', html);
+
+                const scroll = document.getElementById('wb-scroll');
+                if (scroll) {
+                    scroll.addEventListener('input', (ev) => {
+                        const el = ev.target;
+                        if (!el || !el.classList || !el.classList.contains('wb-input') || el.readOnly) return;
+                        this.wbOnInput(el);
+                    });
+                }
+            },
+
+            wbOnInput(el) {
+                const cur = this._wbCurrent;
+                if (!cur || cur.readOnly) return;
+                const pi = Number(el.dataset.p);
+                const ri = Number(el.dataset.r);
+                cur.answers[pi] = cur.answers[pi] || {};
+                cur.answers[pi][ri] = el.value;
+                if (cur.timer) clearTimeout(cur.timer);
+                cur.timer = setTimeout(() => {
+                    this.wbSaveAnswers(cur.bookId, cur.studentId, cur.answers);
+                }, 800);
+            },
+
+            closeWorkbook() {
+                const cur = this._wbCurrent;
+                if (cur && cur.timer) {
+                    clearTimeout(cur.timer);
+                    this.wbSaveAnswers(cur.bookId, cur.studentId, cur.answers);
+                }
+                this._wbCurrent = null;
+                const el = document.getElementById('wb-viewer');
+                if (el) el.remove();
+            },
+
+            wbFilledCount(answers) {
+                let n = 0;
+                Object.keys(answers || {}).forEach((p) => {
+                    Object.keys(answers[p] || {}).forEach((r) => {
+                        if (String(answers[p][r] || '').trim()) n++;
+                    });
+                });
+                return n;
+            },
+
+            wbTotalCells(wb) {
+                return (wb.pages || []).reduce((a, p) => a + ((p.rows || []).length), 0);
+            },
+
+            renderTeacherWorkbookTab(cls) {
+                const books = this.getClassWorkbooks(cls);
+                const students = this.getTeacherClassStudents();
+                return `
+                    <div class="flex flex-col gap-4">
+                        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                            <div class="bg-indigo-700 p-4 flex flex-wrap justify-between items-center gap-3">
+                                <div>
+                                    <h3 class="font-black text-white flex items-center gap-2 text-lg"><i class="fas fa-book-open"></i> חוברות עבודה — כיתה ${cls}</h3>
+                                    <p class="text-indigo-100 text-xs mt-1">כל חוברת שתעלה תופיע אצל כל תלמידי הכיתה, והם ימלאו רק את העמודה השמאלית</p>
+                                </div>
+                                <button onclick="appState.wbUploadStart()" class="bg-white text-indigo-700 hover:bg-indigo-50 px-4 py-2 rounded-xl text-sm font-bold shadow-sm transition flex items-center gap-2">
+                                    <i class="fas fa-file-pdf"></i> העלאת חוברת PDF
+                                </button>
+                            </div>
+                            <div class="p-4">
+                                ${books.length ? books.map(wb => `
+                                    <div class="border border-slate-200 rounded-xl p-4 mb-3 last:mb-0">
+                                        <div class="flex flex-wrap justify-between items-center gap-3">
+                                            <div>
+                                                <div class="font-black text-slate-800">${sanitizeInput(wb.title)}</div>
+                                                <div class="text-xs text-slate-500 mt-1">${(wb.pages || []).length} עמודים · ${this.wbTotalCells(wb)} תאים למילוי</div>
+                                            </div>
+                                            <div class="flex gap-2">
+                                                <button onclick="appState.openWorkbook('${escJs(wb.id)}')" class="text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-3 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1"><i class="fas fa-eye"></i> צפייה</button>
+                                                <button onclick="appState.wbDelete('${escJs(wb.id)}')" class="text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1"><i class="fas fa-trash"></i> מחיקה</button>
+                                            </div>
+                                        </div>
+                                        <div class="mt-3 flex flex-wrap gap-2">
+                                            ${students.map(st => `
+                                                <button onclick="appState.openWorkbook('${escJs(wb.id)}','${escJs(st.id)}')" class="text-xs bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg px-3 py-1.5 font-bold text-slate-700 flex items-center gap-1">
+                                                    <i class="fas fa-user"></i> ${sanitizeInput(String(st.name || ''))}
+                                                </button>`).join('')}
+                                        </div>
+                                    </div>`).join('') : `
+                                    <div class="text-center text-slate-500 font-medium py-8">
+                                        <i class="fas fa-book-open text-4xl text-slate-300 mb-3 block"></i>
+                                        עדיין לא הועלו חוברות לכיתה ${cls}
+                                    </div>`}
+                            </div>
+                        </div>
+                    </div>`;
+            },
+
 
 
             isAiEnabledForStudents(className = this.currentUser?.className) {
@@ -2646,6 +2945,13 @@
                 return `
                     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start">
                         <div class="lg:col-span-2 flex flex-col gap-4 h-[600px] md:h-[70vh]">
+                            ${this.getClassWorkbooks(cls).length ? `<div class="bg-white p-4 rounded-2xl shadow-sm border border-amber-200 shrink-0">
+                                <h3 class="font-black text-slate-800 text-lg mb-2 flex items-center gap-2"><i class="fas fa-book-open text-amber-600"></i> חוברות עבודה</h3>
+                                <div class="flex flex-wrap gap-2">
+                                    ${this.getClassWorkbooks(cls).map(wb => `<button onclick="appState.openWorkbook('${escJs(wb.id)}')" class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-4 py-2 rounded-xl flex items-center gap-2 transition font-bold text-sm"><i class="fas fa-pen-fancy"></i> ${sanitizeInput(wb.title)}</button>`).join('')}
+                                </div>
+                            </div>` : ''}
+
                             <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 shrink-0 flex justify-between items-center">
                                 <div>
                                     <h3 class="font-black text-slate-800 text-lg mb-1 flex items-center gap-2"><i class="fas fa-book"></i> המחברות שלי</h3>
@@ -3046,5 +3352,10 @@
             appState.init();
         };
     </script>
+    <style>
+        .wb-input{position:absolute;margin:0;padding:2px 4px;background:rgba(255,255,255,.72);border:1px dashed rgba(99,102,241,.45);border-radius:3px;font-size:11px;line-height:1.3;font-family:inherit;color:#0f172a;resize:none;overflow:auto;box-sizing:border-box;}
+        .wb-input:focus{background:#fff;border-color:#4f46e5;outline:none;box-shadow:0 0 0 2px rgba(79,70,229,.2);}
+        @media(min-width:768px){.wb-input{font-size:13px;padding:3px 6px;}}
+    </style>
 </body>
 </html>

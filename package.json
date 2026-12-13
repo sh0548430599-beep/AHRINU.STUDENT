@@ -3,11 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "node scripts/build-assets.mjs",
+    "build": "node scripts/build-workbook.mjs && node scripts/build-assets.mjs",
     "verify": "node scripts/verify-assets.mjs"
   },
   "dependencies": {
-    "firebase": "11.6.1"
+    "firebase": "11.6.1",
+    "pdfjs-dist": "4.6.82"
   },
   "devDependencies": {
     "esbuild": "0.25.9",
